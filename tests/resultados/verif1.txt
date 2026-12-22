@@ -1,0 +1,3 @@
+v/deployed.js vs sf:2500: +82 =7 -31  (71.3%)  Elo 158 [96, 231]  324s {"repetição":2,"mate":113,"50 lances":3,"afogamento":1,"material insuficiente":1}
+v/deployed.js vs sf:2600: +67 =7 -46  (58.8%)  Elo 61 [1, 125]  385s {"mate":113,"repetição":5,"50 lances":2}
+v/deployed.js vs sf:2800: +14 =19 -87  (19.6%)  Elo -245 [-324, -184]  435s {"repetição":9,"mate":101,"50 lances":6,"material insuficiente":2,"limite":1,"afogamento":1}

@@ -1,0 +1,1 @@
+v/deployed.js?threads=3 vs sf:2800: +7 =7 -26  (26.3%)  Elo -179 [-312, -83]  5053s {"material insuficiente":2,"mate":33,"50 lances":1,"repetição":3,"afogamento":1}

@@ -32,3 +32,28 @@ O UCI_Elo do Stockfish foi calibrado em outro ritmo de jogo; a escala é aproxim
 ## Reproduzir
 `tests/` tem o juiz de partidas (`match.js`), o gerador de posições (`gen.js`), o rotulador com Stockfish (`label.js`), o ajuste Texel (`tune.js`), a memória de fábrica (`seed.js`) e o benchmark (`bench.js`). O binário do Stockfish (`tests/sf`) e os dados não vão para o repositório.
 Exemplo: `node tests/match.js v/e7.js sf:2400 100 100 4` (rodar dentro de `tests/`).
+
+## Verificação de 22/12/2026 (motor publicado em `docs/engine.js`)
+
+**Regras:** 694 de 694 contagens de perft corretas em 126 posições de teste (lista do motor Ethereal, 61 milhões de posições geradas).
+
+**Táticas** — bateria "Win At Chess" (300 posições, versão revisada do Arasan), 1 núcleo:
+
+| Tempo por posição | Resolvidas |
+|---|---|
+| 1 s | 272/300 (90,7%) |
+| 5 s | 286/300 (95,3%) |
+
+**Partidas contra o Stockfish 17.1 limitado (UCI_Elo), 1 núcleo, 0,1 s por lance:**
+
+| Nível | Partidas | Resultado | Elo de diferença |
+|---|---|---|---|
+| 2400 | 100 | 77,5% | +215 |
+| 2500 | 120 | 71,3% | +158 |
+| 2600 | 120 | 58,8% | +61 |
+| 2700 | 100 | 34,5% | −111 |
+| 2800 | 120 | 19,6% | −245 |
+
+Estimativa combinada (máxima verossimilhança, 560 partidas): **2620** (intervalo de 95%: 2589–2652).
+
+**Condições parecidas com as do app** (3 workers, 1 s por lance, contra o Stockfish 2800 com 1 s): 40 partidas, 26,3% (−179) → ~2620, coerente com a estimativa acima.
