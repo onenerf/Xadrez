@@ -1,0 +1,1 @@
+v/e7.js vs v/e6.js: +34 =56 -30  (51.7%)  Elo 12 [-34, 57]  2083s {"mate":64,"material insuficiente":6,"repetição":43,"50 lances":6,"afogamento":1}

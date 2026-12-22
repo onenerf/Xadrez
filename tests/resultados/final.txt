@@ -1,0 +1,2 @@
+v/e7.js vs sf:2400: +72 =11 -17  (77.5%)  Elo 215 [147, 301]  257s {"mate":89,"repetição":8,"limite":1,"50 lances":2}
+v/e7.js vs sf:2700: +29 =11 -60  (34.5%)  Elo -111 [-184, -47]  397s {"mate":89,"repetição":4,"material insuficiente":3,"50 lances":4}

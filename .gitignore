@@ -1,0 +1,4 @@
+node_modules/
+tests/sf
+tests/*.lab
+tests/pos*.txt
