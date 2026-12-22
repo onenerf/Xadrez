@@ -1,0 +1,1 @@
+v/e8b.js vs v/e7.js: +51 =69 -40  (53.4%)  Elo 24 [-17, 65]  2858s {"mate":91,"repetição":54,"material insuficiente":7,"50 lances":7,"limite":1}

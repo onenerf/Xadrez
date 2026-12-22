@@ -57,3 +57,27 @@ Exemplo: `node tests/match.js v/e7.js sf:2400 100 100 4` (rodar dentro de `tests
 Estimativa combinada (máxima verossimilhança, 560 partidas): **2620** (intervalo de 95%: 2589–2652).
 
 **Condições parecidas com as do app** (3 workers, 1 s por lance, contra o Stockfish 2800 com 1 s): 40 partidas, 26,3% (−179) → ~2620, coerente com a estimativa acima.
+
+## Melhoria do ataque ao rei (22/12/2026), motivada pela partida perdida em 22/12
+
+**Diagnóstico:** na partida, o motor avaliava a posição antes de 23.Rg4 como igual, mas o Stockfish via +2,2 para as brancas. O motor não enxergava o ataque de longo prazo nas casas escuras em volta do rei (dama na grande diagonal, Bh6, Ng5, f6).
+
+**Mudanças:**
+- Termo não linear de perigo para o rei: D = Σ peso × característica, somando D²/1024 no meio-jogo e D/16 no final (só quando D > 0). As características são: peças atacando a zona do rei (por tipo), número de ataques à zona, casas fracas (atacadas e sem defesa de peão), xeques seguros por tipo de peça, falta de dama, peões do escudo, peões avançando contra o roque, cavalos e bispos defendendo e dama participando do ataque.
+- 150 mil posições novas de partidas do Stockfish contra ele mesmo (`tests/gensf.js`), anotadas na profundidade 13. O treino passou a ter 688 mil posições, e o ajuste (`tests/tune2.js`) trata o termo não linear.
+
+**Resultados medidos:**
+
+| Teste | Antes (e7) | Depois (e8) |
+|---|---|---|
+| Erro de previsão da nota do Stockfish (validação) | 0,011262 | 0,011097 (−1,5%) |
+| Posição antes de 23.Rg4 (busca de 4 s; Stockfish +2,2) | +0,07 | +1,29 |
+| 29...h5? da partida | escolhia h5 até 9 s | encontra Ne5 já na profundidade 10 |
+| Partidas e8 × e7, 0,1 s/lance (200) | | 50,2% (+2) |
+| Partidas e8 × e7, 0,5 s/lance (160) | | 53,4% (+24) |
+| Partidas e8 × e7, 1 s/lance (120) | | 52,9% (+20) |
+| Táticas WAC, 1 s | 271/300 | 265/300 |
+| Táticas WAC, 5 s | 285/300 | 282/300 |
+| Perft (126 posições) | 694/694 | 694/694 |
+
+Com 0,5 e 1 s por lance (280 partidas): +87 =124 −69, cerca de +22 Elo, com ~92% de probabilidade de a nova versão ser mais forte. O ganho cresce com o tempo de reflexão, e no app o motor pensa 10–15 s. A avaliação nova custa ~15% de velocidade, por isso não há ganho com 0,1 s e a bateria tática curta piora um pouco.
