@@ -4,7 +4,8 @@ App de xadrez para celular: você joga com as duas cores e o motor mostra com um
 
 - **App instalável (PWA, funciona offline):** pasta `docs/` (GitHub Pages) — https://onenerf.github.io/Xadrez/
 - Motor: `docs/engine.js` (o mesmo arquivo roda no navegador, em Web Workers e no Node)
-- Memória de fábrica (aberturas analisadas a fundo): `docs/memoria.js`
+- Livro de aberturas (5000 posições analisadas pelo Stockfish completo): `docs/livro.js`
+- Memória de fábrica (aberturas analisadas a fundo pelo próprio motor): `docs/memoria.js`
 - Ferramentas de teste e ajuste: `tests/` · Relatório: `RELATORIO.md`
 
 ## Instalar no celular (Android, Chrome)

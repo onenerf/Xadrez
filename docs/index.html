@@ -145,6 +145,7 @@ body.fs #board{border-radius:0}
 
 <script src="engine.js"></script>
 <script src="memoria.js"></script>
+<script src="livro.js"></script>
 <script>
 {
 'use strict';
@@ -190,7 +191,7 @@ function makePool() {
   list.forEach(w => w.postMessage({ cmd: 'learnLoad', arr }));
   return list;
 }
-function killPool() { if (pool) pool.forEach(w => { try { w.terminate(); } catch (e) {} }); pool = null; }
+function killPool() { if (pool) pool.forEach(w => { try { w.terminate(); } catch (e) {} }); pool = null; st.ponder = null; }
 function workerFailed() {
   killPool(); st.busy = false;
   if (!triedBlob) { // tenta de novo a partir do texto do engine.js
@@ -206,7 +207,16 @@ function startThinking() {
   if (st.busy) killPool(); // a busca anterior ainda roda: reinicia os workers
   st.busy = false; st.wIter = []; st.wDone = [];
   if (st.learn && st.learn.done < st.learn.total) { st.learn = null; showLearn(); }
-  if (!st.started || !suggests(rules.side) || st.over) { if (st.over) startLearning(); return; }
+  const bk = st.started && !st.over && suggests(rules.side) ? bookInfo() : null;
+  if (bk) { st.latest = bk; showEngineLine(bk, true); maybeArrow(); }
+  if (st.ponder) { // pensando na vez do adversário: espera o pedaço atual terminar (até ~1 s) para não perder o que foi calculado
+    const P = st.ponder; P.stop = true; P.resume = true;
+    clearTimeout(P.t); P.t = setTimeout(() => { if (st.ponder === P) { killPool(); startThinking(); } }, 3000);
+    return;
+  }
+  if (bk) return;
+  if (!st.started || st.over) { if (st.over) startLearning(); return; }
+  if (!suggests(rules.side)) { startPonder(); return; }
   const id = st.searchId, moves = st.moves.slice();
   if (workerMode === 'worker') {
     if (!pool) pool = makePool();
@@ -224,8 +234,33 @@ function startThinking() {
     if (r) onEngine(0, { id, type: 'done', info: r });
   }, 60);
 }
+// ---------- livro de aberturas: posições analisadas pelo Stockfish completo (livro.js) ----------
+const BOOK = window.BOOK || {};
+function bookInfo() {
+  const b = BOOK[rules.fen().split(' ').slice(0, 4).join(' ')]; if (!b) return null;
+  const m = st.legal.find(x => X.uci(x) === b[0]); if (!m) return null;
+  return { best: m, bestEn: rules.san(m), score: b[1] * rules.side, depth: 'livro', book: true, pvSan: [rules.san(m, PT)], nMoves: st.legal.length, nodes: 0, nps: 0 };
+}
+// ---------- pensar na vez do adversário: cada worker analisa a posição inteira em pedaços curtos ----------
+// O que fica na tabela de transposição adianta a busca do lance seguinte (+0,7 de profundidade em média nos testes).
+const PONDER_MS = 800;
+function startPonder() {
+  if (workerMode !== 'worker' || st.over) return;
+  if (!pool) pool = makePool();
+  if (!pool) return;
+  const P = st.ponder = { id: 'p' + st.searchId, moves: st.moves.slice(), stop: false, resume: false, run: 0 };
+  pool.forEach(w => { P.run++; w.postMessage({ cmd: 'go', id: P.id, moves: P.moves, timeMs: PONDER_MS, letters: PT, split: null }); });
+}
 function onEngine(k, m) {
   if (m.type === 'analyzed' || m.type === 'analyzeDone') { onLearn(m); return; }
+  if (st.ponder && m.id === st.ponder.id) {
+    if (m.type !== 'done') return;
+    const P = st.ponder;
+    if (!P.stop && pool) { pool[k].postMessage({ cmd: 'go', id: P.id, moves: P.moves, timeMs: PONDER_MS, letters: PT, split: null }); return; }
+    if (--P.run <= 0) { clearTimeout(P.t); st.ponder = null; if (P.resume) startThinking(); }
+    return;
+  }
+  if (typeof m.id === 'string') return;
   if (m.id !== st.searchId) return;
   const n = pool ? pool.length : 1;
   if (m.type === 'done') st.wDone[k] = true;
@@ -249,7 +284,7 @@ function onEngine(k, m) {
 function maybeArrow() {
   const inf = st.latest; if (!inf) return;
   const el = performance.now() - st.turnStart;
-  if (!st.arrowShown && (inf.depth >= ARROW_MIN_DEPTH || el >= ARROW_MAX_WAIT_MS || inf.nMoves === 1)) {
+  if (!st.arrowShown && (inf.book || inf.depth >= ARROW_MIN_DEPTH || el >= ARROW_MAX_WAIT_MS || inf.nMoves === 1)) {
     st.arrowShown = true; st.arrowMove = inf.best; st.shownMove = inf.best; render();
   } else if (st.arrowShown && inf.best !== st.shownMove) {
     st.arrowMove = inf.best; st.shownMove = inf.best; st.pulse = true; render();
@@ -265,6 +300,7 @@ function fmtScore(w) {
 function showEngineLine(i, done) {
   const nps = i.nps >= 1e6 ? (i.nps / 1e6).toFixed(2) + ' M' : Math.round(i.nps / 1000) + ' k';
   const who = NAME[sideKey(rules.side)], nw = pool ? pool.length : 1;
+  if (i.book) { $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · livro de aberturas (Stockfish)`; $('pv').textContent = i.pvSan[0]; return; }
   $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · ` + (i.nMoves === 1 ? 'lance único' : `prof ${i.depth} · ${nps}nós/s · ${nw} worker${nw > 1 ? 's' : ''}`) + (workerMode === 'worker' ? '' : ' (thread principal)') + (done ? '' : ' …');
   $('pv').textContent = i.pvSan.join(' ');
 }
@@ -531,7 +567,7 @@ function pgn(g) {
     if (!n) return;
     if (k % 2 === 0) body += `${k / 2 + 1}. `;
     body += n.san + ' ';
-    if (n.s) body += (n.s === n.san ? `{= sugestão, ${fmtScore(n.sc)}, prof ${n.d}, ${n.t}s} ` : `{sugestão ${n.s}, ${fmtScore(n.sc)}, prof ${n.d}, ${n.t}s} `);
+    if (n.s) { const pd = n.d === 'livro' ? 'livro' : 'prof ' + n.d; body += (n.s === n.san ? `{= sugestão, ${fmtScore(n.sc)}, ${pd}, ${n.t}s} ` : `{sugestão ${n.s}, ${fmtScore(n.sc)}, ${pd}, ${n.t}s} `); }
   });
   return tags.map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + body + g.result;
 }

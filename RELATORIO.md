@@ -81,3 +81,13 @@ Estimativa combinada (máxima verossimilhança, 560 partidas): **2620** (interva
 | Perft (126 posições) | 694/694 | 694/694 |
 
 Com 0,5 e 1 s por lance (280 partidas): +87 =124 −69, cerca de +22 Elo, com ~92% de probabilidade de a nova versão ser mais forte. O ganho cresce com o tempo de reflexão, e no app o motor pensa 10–15 s. A avaliação nova custa ~15% de velocidade, por isso não há ganho com 0,1 s e a bateria tática curta piora um pouco.
+
+## Livro de aberturas e análise na vez do adversário (23/12/2026)
+
+Motivo: a segunda partida (23/12) repetiu a Espanhola fechada da primeira, e o motor de novo entrou numa estrutura ruim para as pretas (12...Bb7, 17...Rc7).
+
+**Livro de aberturas (`docs/livro.js`, gerado por `tests/book.js`):** 5000 posições analisadas pelo Stockfish 17.1 completo (1 s com 4 núcleos cada, profundidade ~20–25). As linhas mais prováveis são expandidas primeiro. Nos lances das pretas entra o melhor lance e, até o 8º lance, também o segundo, se estiver a 0,3 peão do melhor. Nos lances das brancas entram até 4 respostas razoáveis. As linhas das duas partidas jogadas no app entraram com prioridade. Quando a posição está no livro, a sugestão aparece na hora, com a indicação "livro de aberturas (Stockfish)". Fora do livro, quem calcula é o motor do app.
+- Nas duas partidas, o livro cobre as posições até o lance 19. Ele trocaria 3...a6 por 3...Nf6 e, se a linha fosse a mesma, 12...Bb7 por 12...exd4 e 17...Rc7 por 17...Qc7.
+- O ganho em Elo não foi medido: o livro só joga os lances do Stockfish nas posições que cobre.
+
+**Análise na vez do adversário:** enquanto o lado sem sugestão pensa, cada worker analisa a posição em pedaços de 0,8 s. A tabela de transposição fica carregada para a busca seguinte. Medido em 8 posições da partida de 23/12 (6 s antes + 6 s depois, 1 núcleo): profundidade média de 15,1 para 15,8, e em 2 das 8 posições +2. A busca das pretas começa até ~0,8 s depois do lance das brancas, quando o pedaço em andamento termina. Isso gasta mais bateria.
