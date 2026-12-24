@@ -91,3 +91,28 @@ Motivo: a segunda partida (23/12) repetiu a Espanhola fechada da primeira, e o m
 - O ganho em Elo não foi medido: o livro só joga os lances do Stockfish nas posições que cobre.
 
 **Análise na vez do adversário:** enquanto o lado sem sugestão pensa, cada worker analisa a posição em pedaços de 0,8 s. A tabela de transposição fica carregada para a busca seguinte. Medido em 8 posições da partida de 23/12 (6 s antes + 6 s depois, 1 núcleo): profundidade média de 15,1 para 15,8, e em 2 das 8 posições +2. A busca das pretas começa até ~0,8 s depois do lance das brancas, quando o pedaço em andamento termina. Isso gasta mais bateria.
+
+## Verificação de 24/12/2026 (versão atual do app: motor e8 + livro)
+
+**Contra o Stockfish limitado, 1 núcleo, 0,1 s por lance, 40 aberturas (480 partidas):**
+
+| Nível | e8 (atual) | e7 (anterior, 22/12) |
+|---|---|---|
+| 2500 | 62,5% | 71,3% |
+| 2600 | 54,6% | 58,8% |
+| 2700 | 36,7% | 34,5% |
+| 2800 | 15,4% | 19,6% |
+| Estimativa | **2591** [2557–2624] | 2621 [2587–2655] |
+
+Com 0,1 s, a avaliação nova (mais lenta) não compensa. Os intervalos se sobrepõem.
+
+**Condições parecidas com as do app (3 workers, 1 s por lance, contra o Stockfish 2800 com 1 s, 40 partidas):**
+- e8: +13 =7 −20, **41,3%** (−61) → ~2740
+- e7 (22/12): +7 =7 −26, 26,3% (−179) → ~2620
+
+Com 40 partidas cada, o intervalo é grande (±100), mas o resultado vai na mesma direção dos confrontos diretos com 0,5–1 s (+22 Elo).
+
+**Livro de aberturas (posição inicial, 0,1 s, contra o Stockfish 2700, 120 partidas cada):**
+- com livro: +58 =12 −50, **53,3%**
+- sem livro: +40 =18 −62, 40,8%
+- diferença ≈ **+85 Elo**

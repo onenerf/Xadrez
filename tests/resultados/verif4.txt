@@ -1,0 +1,1 @@
+v/deployed2.js?book=book.json vs sf:2700: +58 =12 -50  (53.3%)  Elo 23 [-36, 84]  402s {"mate":108,"50 lances":2,"material insuficiente":3,"repetição":5,"limite":1,"afogamento":1}

@@ -1,0 +1,1 @@
+v/deployed2.js vs sf:2700: +40 =18 -62  (40.8%)  Elo -64 [-125, -8]  501s {"mate":102,"material insuficiente":1,"repetição":7,"50 lances":4,"limite":5,"afogamento":1}

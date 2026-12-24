@@ -1,0 +1,1 @@
+v/deployed2.js?threads=3 vs sf:2800: +13 =7 -20  (41.3%)  Elo -61 [-169, 35]  5222s {"mate":33,"limite":1,"50 lances":3,"repetição":3}

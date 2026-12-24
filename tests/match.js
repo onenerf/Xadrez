@@ -3,7 +3,7 @@
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const path = require('path'), fs = require('fs'), { spawn } = require('child_process');
 const REF = require('./v/e0.js');
-const OPEN = fs.readFileSync(__dirname + '/openings.txt', 'utf8').trim().split('\n').map(l => l.trim().split(/\s+/));
+const OPEN = process.env.STARTPOS ? [[]] : fs.readFileSync(__dirname + '/openings.txt', 'utf8').trim().split('\n').map(l => l.trim().split(/\s+/));
 
 function uciToInt(eng, u) { return eng.legalMoves().find(m => REF.uci(m) === u); }
 
@@ -12,12 +12,14 @@ function jsPlayer(spec) {
   const X = require(path.resolve(__dirname, file));
   const opts = Object.fromEntries(new URLSearchParams(q || ''));
   for (const k in opts) opts[k] = isNaN(+opts[k]) ? opts[k] : +opts[k];
+  const BOOK = opts.book ? JSON.parse(fs.readFileSync(path.resolve(__dirname, opts.book))) : null; delete opts.book;
   let eng;
   return {
     async newGame() { eng = X.createEngine(Object.assign({ ttBits: 20 }, opts)); },
     async go(moves, ms) {
       eng.loadFen(X.START);
       for (const u of moves) { const m = eng.legalMoves().find(m => X.uci(m) === u); eng.play(m); }
+      if (BOOK) { const b = BOOK[eng.fen().split(' ').slice(0, 4).join(' ')]; if (b && eng.legalMoves().some(m => X.uci(m) === b[0])) return { move: b[0], depth: 0, score: 0 }; }
       const r = eng.think({ timeMs: ms });
       return { move: X.uci(r.best), depth: r.depth, score: r.score };
     },
