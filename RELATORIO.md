@@ -116,3 +116,14 @@ Com 40 partidas cada, o intervalo é grande (±100), mas o resultado vai na mesm
 - com livro: +58 =12 −50, **53,3%**
 - sem livro: +40 =18 −62, 40,8%
 - diferença ≈ **+85 Elo**
+
+## Stockfish 19 como motor principal (28/12/2026)
+
+O motor próprio foi trocado pelo Stockfish 19 lite em WebAssembly (pacote npm `stockfish` 19.0.2, sem modificações, GPL v3). O motor próprio continua no app para as regras do jogo e como reserva, se o Stockfish não carregar.
+
+- **Contra o motor anterior (e8), 1 núcleo, 0,1 s por lance, 100 partidas:** +98 =2 −0 (99,0%). Com um placar assim a diferença em Elo só tem limite inferior: mais de ~650.
+- **No navegador (servidor de teste, 3 núcleos, posição de abertura):** profundidade 27–31 em 10 s.
+- **Vários núcleos:** o `sw.js` acrescenta os cabeçalhos COOP/COEP, que o GitHub Pages não envia. Sem eles, o app usa a versão de um núcleo.
+- **Vez do adversário:** o Stockfish analisa sem parar e aproveita a tabela no lance seguinte.
+- **Memória:** guarda só análises do Stockfish (lance, nota e profundidade por posição), durante e depois da partida. A memória do motor antigo não é usada por ele.
+- **Testado (Chromium):** com e sem vários núcleos, sem internet, desfazer, memória, aprendizado depois do mate, PGN, reserva sem Stockfish e atualização a partir da versão antiga instalada. Não foi testado num celular real.

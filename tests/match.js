@@ -28,7 +28,8 @@ function jsPlayer(spec) {
 }
 function sfPlayer(spec) {
   const elo = spec.split(':')[1];
-  const p = spawn(__dirname + '/sf'); let buf = '', waiters = [];
+  const lite = spec.startsWith('sflite'); // sflite = Stockfish 19 lite em WebAssembly (o mesmo arquivo do app)
+  const p = lite ? spawn(process.execPath, [__dirname + '/sfjs/stockfish-19-lite-single.js']) : spawn(__dirname + '/sf'); let buf = '', waiters = [];
   p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); waiters = waiters.filter(w => !w(line)); } });
   const send = s => p.stdin.write(s + '\n');
   const wait = pred => new Promise(res => waiters.push(l => { if (pred(l)) { res(l); return true; } return false; }));

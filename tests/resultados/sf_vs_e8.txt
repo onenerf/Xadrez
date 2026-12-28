@@ -1,0 +1,1 @@
+sflite vs v/deployed2.js: +98 =2 -0  (99.0%)  Elo 798 [646, 1200]  244s {"mate":98,"repetição":2}

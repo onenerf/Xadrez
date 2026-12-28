@@ -8,7 +8,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Xadrez — motor sugere as pretas</title>
-<meta name="claude:search" content="Tabuleiro de xadrez para celular em que a pessoa joga com as duas cores. Um motor forte roda em vários Web Workers e sugere, com uma seta, o melhor lance das pretas (ou das brancas), com relógio por jogada e memória que aprende com as partidas. Regras completas, tema claro e escuro, tela cheia e cópia da partida em PGN.">
+<meta name="claude:search" content="Tabuleiro de xadrez para celular em que a pessoa joga com as duas cores. O motor Stockfish 19 roda no próprio aparelho e sugere, com uma seta, o melhor lance das pretas (ou das brancas), com relógio por jogada e memória que aprende com as partidas. Regras completas, tema claro e escuro, tela cheia e cópia da partida em PGN.">
 <style>
 :root{
   --bg:#f4f1ea; --fg:#1d1f23; --muted:#6b6f76; --panel:#ffffff; --line:#ddd6c8;
@@ -107,7 +107,7 @@ body.fs #board{border-radius:0}
     <div><span class="muted">Material:</span> <i class="sw w"></i>Brancas <b id="matW">39</b> × <b id="matB">39</b> Pretas<i class="sw b" style="margin-left:6px"></i></div>
     <div><span class="muted">Sugestão:</span> <span id="eng">—</span><span id="changed">mudou</span></div>
     <div><span class="muted">Linha:</span> <span id="pv">—</span></div>
-    <div><span class="muted">Memória:</span> <span id="memv">0</span> <span class="muted">posições aprendidas</span> <span id="learnv"></span></div>
+    <div><span class="muted">Memória:</span> <span id="memv">0</span> <span class="muted" id="memt">posições aprendidas</span> <span id="learnv"></span></div>
     <div id="moves" class="muted"></div>
   </div>
   <div class="bar">
@@ -146,6 +146,7 @@ body.fs #board{border-radius:0}
 <script src="engine.js"></script>
 <script src="memoria.js"></script>
 <script src="livro.js"></script>
+<script src="sf.js"></script>
 <script>
 {
 'use strict';
@@ -172,7 +173,92 @@ const st = {
 const sideKey = s => s > 0 ? 'w' : 'b';
 const suggests = s => st.suggest === 'a' || st.suggest === sideKey(s);
 
-// ---------- motor: vários Web Workers dividem os lances da raiz; plano B na thread principal ----------
+// ---------- motor principal: Stockfish 19 (sf.js). O motor próprio, abaixo, só entra se o Stockfish não carregar ----------
+const useSF = () => SF.state !== 'fail';
+const aux = X.createEngine({ ttBits: 8 });
+const uciOf = m => X.uci(m);
+function toInfo(moves, side, i) { // resposta do Stockfish -> formato do app
+  aux.loadMoves(moves);
+  const L = aux.legalMoves(), first = L.find(m => X.uci(m) === i.pv[0]); if (!first) return null;
+  const out = { best: first, bestEn: aux.san(first), depth: i.depth, nodes: i.nodes, nps: i.nps, nMoves: L.length, sf: true, pvSan: [],
+    score: i.mate !== undefined ? (i.mate > 0 ? X.WIN - (2 * i.mate - 1) : -(X.WIN + 2 * i.mate)) : i.cp };
+  for (const u of i.pv.slice(0, 10)) { const m = aux.legalMoves().find(x => X.uci(x) === u); if (!m) break; out.pvSan.push(aux.san(m, PT)); aux.play(m); }
+  return out;
+}
+// memória: posição (FEN sem contadores) -> [lance, nota do ponto de vista das brancas, profundidade], só com análises do Stockfish
+const SMEM_KEY = 'xadrez.memoria.sf1', SMEM_MAX = 20000, SMEM_MIN = 12, SLEARN_MS = 700, SLEARN_OK = 20;
+const smem = new Map();
+try { for (const [k, v] of JSON.parse(localStorage.getItem(SMEM_KEY) || '[]')) smem.set(k, v); } catch (e) {}
+const fen4 = f => f.split(' ').slice(0, 4).join(' ');
+let smemT = 0;
+function smemAdd(moves, i) { // devolve true se guardou algo novo ou mais fundo
+  if (!i || !i.pv || i.depth < SMEM_MIN) return false;
+  aux.loadMoves(moves); const f = aux.fen(), k = fen4(f), side = f.split(' ')[1] === 'w' ? 1 : -1, o = smem.get(k);
+  if (o && o[2] >= i.depth) return false;
+  if (aux.legalMoves().length < 2) return false;
+  const sc = i.mate !== undefined ? (i.mate > 0 ? X.WIN - (2 * i.mate - 1) : -(X.WIN + 2 * i.mate)) : i.cp;
+  smem.delete(k); smem.set(k, [i.pv[0], sc * side, i.depth]);
+  while (smem.size > SMEM_MAX) smem.delete(smem.keys().next().value);
+  clearTimeout(smemT); smemT = setTimeout(() => { try { localStorage.setItem(SMEM_KEY, JSON.stringify([...smem])); } catch (e) {} }, 800);
+  showMem(); return true;
+}
+function showMem() {
+  $('memv').textContent = useSF() ? smem.size : mem.size;
+  $('memt').textContent = 'posições aprendidas' + (useSF() ? ` · livro ${Object.keys(BOOK).length}` : '');
+}
+function smemHint() { // o que já se sabe da posição atual (não vale se ela já apareceu nesta partida: risco de repetição)
+  const k = fen4(rules.fen()), v = smem.get(k); if (!v) return null;
+  aux.loadMoves([]); for (const m of st.moves) { if (fen4(aux.fen()) === k) return null; aux.play(m); }
+  const m = st.legal.find(x => X.uci(x) === v[0]); if (!m) return null;
+  return { best: m, bestEn: rules.san(m), score: v[1] * rules.side, depth: v[2], sf: true, hint: true, pvSan: [rules.san(m, PT)], nMoves: st.legal.length, nodes: 0, nps: 0 };
+}
+function sfThink() {
+  if (st.learn && st.learn.done < st.learn.total) { st.learn = null; showLearn(); }
+  if (!st.started) { SF.stop(); return; }
+  if (st.over) { sfLearn(); return; }
+  const id = st.searchId, moves = st.moves.slice(), um = moves.map(uciOf), side = rules.side;
+  if (!suggests(side)) { // vez do adversário: analisa sem parar; o que fica na tabela adianta o lance seguinte
+    SF.run({ moves: um, go: 'infinite', onDone: i => smemAdd(moves, i) });
+    return;
+  }
+  const show = (i, done) => { st.latest = i; showEngineLine(i, done); maybeArrow(); };
+  const bk = bookInfo();
+  if (bk) { show(bk, true); SF.stop(); return; }
+  const hint = smemHint();
+  if (hint) show(hint, false); else if (SF.state !== 'ready') $('eng').textContent = 'carregando o Stockfish…';
+  const go = 'movetime ' + Math.max(1000, st.turnMs - 300);
+  st.busy = true;
+  SF.run({ moves: um, go,
+    onInfo: i => { if (id !== st.searchId || (hint && i.depth < hint.depth)) return; const o = toInfo(moves, side, i); if (o) show(o, false); },
+    onDone: (i, u, dead) => {
+      smemAdd(moves, i);
+      if (id !== st.searchId || dead) return;
+      st.busy = false;
+      if (hint && (!i || i.depth < hint.depth)) { show(hint, true); return; }
+      if (!i) return;
+      const o = toInfo(moves, side, i.pv[0] === u ? i : Object.assign({}, i, { pv: [u] })); if (o) show(o, true);
+    } });
+}
+// depois da partida: revê as posições que ainda não têm análise funda, do fim para o começo
+function sfLearn() {
+  if (st.moves.length < 2 || (st.learn && st.learn.gameId === st.gameId)) { SF.stop(); return; }
+  const list = [];
+  for (let k = st.moves.length - 1; k >= 0; k--) {
+    const mv = st.moves.slice(0, k); aux.loadMoves(mv); const f = fen4(aux.fen()), o = smem.get(f);
+    if (!BOOK[f] && !(o && o[2] >= SLEARN_OK) && aux.legalMoves().length > 1) list.push(mv);
+  }
+  const id = st.searchId, L = st.learn = { id, gameId: st.gameId, total: list.length, done: 0, added: 0 };
+  showLearn();
+  const step = () => {
+    if (id !== st.searchId || L.done >= L.total) return;
+    const mv = list[L.done];
+    SF.run({ moves: mv.map(uciOf), go: 'movetime ' + SLEARN_MS, onDone: (i, u, dead) => { if (smemAdd(mv, i)) L.added++; if (dead || id !== st.searchId) return; L.done++; showLearn(); step(); } });
+  };
+  if (list.length) step(); else SF.stop();
+}
+SF.onState = s => { if (s === 'fail') { st.busy = false; showMem(); startThinking(); } };
+
+// ---------- motor próprio (reserva): vários Web Workers dividem os lances da raiz; plano B na thread principal ----------
 // 3 workers com raiz dividida venceram 1 worker por +53 Elo em 100 partidas (teste em Node).
 const NW = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
 let pool = null, workerMode = 'worker', workerUrl = 'engine.js', mainEng = null, triedBlob = false;
@@ -204,6 +290,7 @@ function workerFailed() {
 }
 function startThinking() {
   st.searchId++;
+  if (useSF()) { st.busy = false; sfThink(); return; }
   if (st.busy) killPool(); // a busca anterior ainda roda: reinicia os workers
   st.busy = false; st.wIter = []; st.wDone = [];
   if (st.learn && st.learn.done < st.learn.total) { st.learn = null; showLearn(); }
@@ -301,6 +388,10 @@ function showEngineLine(i, done) {
   const nps = i.nps >= 1e6 ? (i.nps / 1e6).toFixed(2) + ' M' : Math.round(i.nps / 1000) + ' k';
   const who = NAME[sideKey(rules.side)], nw = pool ? pool.length : 1;
   if (i.book) { $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · livro de aberturas (Stockfish)`; $('pv').textContent = i.pvSan[0]; return; }
+  if (i.sf) {
+    $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · ` + (i.nMoves === 1 ? 'lance único' : i.hint ? `memória, prof ${i.depth}` : `Stockfish 19, prof ${i.depth} · ${nps}nós/s · ${SF.threads} núcleo${SF.threads > 1 ? 's' : ''}`) + (done ? '' : ' …');
+    $('pv').textContent = i.pvSan.join(' '); return;
+  }
   $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · ` + (i.nMoves === 1 ? 'lance único' : `prof ${i.depth} · ${nps}nós/s · ${nw} worker${nw > 1 ? 's' : ''}`) + (workerMode === 'worker' ? '' : ' (thread principal)') + (done ? '' : ' …');
   $('pv').textContent = i.pvSan.join(' ');
 }
@@ -329,7 +420,7 @@ function memAdd(e) {
   mem.set(k, e); memSave();
   if (pool) pool.forEach(w => w.postMessage({ cmd: 'learnAdd', e }));
   if (mainEng) mainEng.learnAdd(e[0], e[1], e[2], e[3], e[4]);
-  $('memv').textContent = mem.size;
+  showMem();
   return true;
 }
 // guarda o resultado de uma busca da partida, se foi funda o bastante
@@ -467,7 +558,7 @@ function askPromo(cands) {
 $('promoCancel').onclick = () => { $('promo').classList.remove('on'); st.sel = null; render(); };
 
 function doMove(m) {
-  if (suggests(rules.side) && st.busy) rememberLatest(); // jogou antes do fim: guarda o que já foi calculado
+  if (!useSF() && suggests(rules.side) && st.busy) rememberLatest(); // jogou antes do fim: guarda o que já foi calculado
   const n = { c: sideKey(rules.side), san: rules.san(m), pt: rules.san(m, PT), t: Math.round((performance.now() - st.turnStart) / 100) / 10 };
   const i = st.latest;
   if (suggests(rules.side) && i && i.best) { n.s = i.bestEn; n.sc = whiteScore(i.score); n.d = i.depth; }
@@ -643,10 +734,21 @@ function boot(data) {
 }
 const hot = window.claude?.hot;
 if (hot?.ready) hot.ready(boot); else boot(hot?.data || null);
-window.__xadrez = { st, rules, onPosition, mem, get mode() { return workerMode; }, get pool() { return pool; } };
-$('memv').textContent = mem.size;
+window.__xadrez = { st, rules, onPosition, mem, get mode() { return workerMode; }, get pool() { return pool; }, smem };
+showMem();
+SF.load();
 }
 </script>
-<script>try{if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}</script>
+<script>
+// O sw.js guarda o app no aparelho e envia os cabeçalhos que liberam vários núcleos para o Stockfish.
+// Na primeira visita a página abre sem eles: recarrega uma vez (a partida em andamento fica salva).
+try {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    const again = () => { if (window.crossOriginIsolated) return; const n = +(sessionStorage.getItem('xadrez.coi') || 0); if (n < 2) { sessionStorage.setItem('xadrez.coi', n + 1); location.reload(); } };
+    navigator.serviceWorker.addEventListener('controllerchange', again);
+    navigator.serviceWorker.register('sw.js').then(r => { if (navigator.serviceWorker.controller && !r.installing && !r.waiting) r.update().then(() => { if (!r.installing && !r.waiting) again(); }).catch(() => {}); }).catch(() => {});
+  }
+} catch (e) {}
+</script>
 </body>
 </html>
