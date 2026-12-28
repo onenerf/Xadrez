@@ -106,6 +106,7 @@ body.fs #board{border-radius:0}
     <div id="msg">—</div>
     <div><span class="muted">Material:</span> <i class="sw w"></i>Brancas <b id="matW">39</b> × <b id="matB">39</b> Pretas<i class="sw b" style="margin-left:6px"></i></div>
     <div><span class="muted">Sugestão:</span> <span id="eng">—</span><span id="changed">mudou</span></div>
+    <div id="sfRow"><span class="muted">Motor:</span> <span id="sfv">—</span> <button id="sfBtn" style="display:none;min-height:36px;padding:4px 10px;font-size:13px"></button></div>
     <div><span class="muted">Linha:</span> <span id="pv">—</span></div>
     <div><span class="muted">Memória:</span> <span id="memv">0</span> <span class="muted" id="memt">posições aprendidas</span> <span id="learnv"></span></div>
     <div id="moves" class="muted"></div>
@@ -189,15 +190,17 @@ function toInfo(moves, side, i) { // resposta do Stockfish -> formato do app
 const SMEM_KEY = 'xadrez.memoria.sf1', SMEM_MAX = 20000, SMEM_MIN = 12, SLEARN_MS = 700, SLEARN_OK = 20;
 const smem = new Map();
 try { for (const [k, v] of JSON.parse(localStorage.getItem(SMEM_KEY) || '[]')) smem.set(k, v); } catch (e) {}
+// confiança de uma análise: a versão completa vale 8 de profundidade a mais que a leve
+const FULL_PLUS = 8, BOOK_DEPTH = 22, conf = (depth, full) => depth + (full ? FULL_PLUS : 0);
 const fen4 = f => f.split(' ').slice(0, 4).join(' ');
 let smemT = 0;
 function smemAdd(moves, i) { // devolve true se guardou algo novo ou mais fundo
   if (!i || !i.pv || i.depth < SMEM_MIN) return false;
   aux.loadMoves(moves); const f = aux.fen(), k = fen4(f), side = f.split(' ')[1] === 'w' ? 1 : -1, o = smem.get(k);
-  if (o && o[2] >= i.depth) return false;
+  if (o && conf(o[2], o[3]) >= conf(i.depth, i.full)) return false;
   if (aux.legalMoves().length < 2) return false;
   const sc = i.mate !== undefined ? (i.mate > 0 ? X.WIN - (2 * i.mate - 1) : -(X.WIN + 2 * i.mate)) : i.cp;
-  smem.delete(k); smem.set(k, [i.pv[0], sc * side, i.depth]);
+  smem.delete(k); smem.set(k, [i.pv[0], sc * side, i.depth, i.full ? 1 : 0]);
   while (smem.size > SMEM_MAX) smem.delete(smem.keys().next().value);
   clearTimeout(smemT); smemT = setTimeout(() => { try { localStorage.setItem(SMEM_KEY, JSON.stringify([...smem])); } catch (e) {} }, 800);
   showMem(); return true;
@@ -210,7 +213,7 @@ function smemHint() { // o que já se sabe da posição atual (não vale se ela 
   const k = fen4(rules.fen()), v = smem.get(k); if (!v) return null;
   aux.loadMoves([]); for (const m of st.moves) { if (fen4(aux.fen()) === k) return null; aux.play(m); }
   const m = st.legal.find(x => X.uci(x) === v[0]); if (!m) return null;
-  return { best: m, bestEn: rules.san(m), score: v[1] * rules.side, depth: v[2], sf: true, hint: true, pvSan: [rules.san(m, PT)], nMoves: st.legal.length, nodes: 0, nps: 0 };
+  return { best: m, bestEn: rules.san(m), score: v[1] * rules.side, depth: v[2], conf: conf(v[2], v[3]), sf: true, hint: true, pvSan: [rules.san(m, PT)], nMoves: st.legal.length, nodes: 0, nps: 0 };
 }
 function sfThink() {
   if (st.learn && st.learn.done < st.learn.total) { st.learn = null; showLearn(); }
@@ -223,18 +226,18 @@ function sfThink() {
   }
   const show = (i, done) => { st.latest = i; showEngineLine(i, done); maybeArrow(); };
   const bk = bookInfo();
-  if (bk) { show(bk, true); SF.stop(); return; }
-  const hint = smemHint();
+  if (bk && !SF.full) { show(bk, true); SF.stop(); return; } // com a versão completa, o livro é só o ponto de partida
+  const hint = bk ? Object.assign(bk, { conf: conf(BOOK_DEPTH, true) }) : smemHint();
   if (hint) show(hint, false); else if (SF.state !== 'ready') $('eng').textContent = 'carregando o Stockfish…';
   const go = 'movetime ' + Math.max(1000, st.turnMs - 300);
   st.busy = true;
   SF.run({ moves: um, go,
-    onInfo: i => { if (id !== st.searchId || (hint && i.depth < hint.depth)) return; const o = toInfo(moves, side, i); if (o) show(o, false); },
+    onInfo: i => { if (id !== st.searchId || (hint && conf(i.depth, i.full) < hint.conf)) return; const o = toInfo(moves, side, i); if (o) show(o, false); },
     onDone: (i, u, dead) => {
       smemAdd(moves, i);
       if (id !== st.searchId || dead) return;
       st.busy = false;
-      if (hint && (!i || i.depth < hint.depth)) { show(hint, true); return; }
+      if (hint && (!i || conf(i.depth, i.full) < hint.conf)) { show(hint, true); return; }
       if (!i) return;
       const o = toInfo(moves, side, i.pv[0] === u ? i : Object.assign({}, i, { pv: [u] })); if (o) show(o, true);
     } });
@@ -245,7 +248,7 @@ function sfLearn() {
   const list = [];
   for (let k = st.moves.length - 1; k >= 0; k--) {
     const mv = st.moves.slice(0, k); aux.loadMoves(mv); const f = fen4(aux.fen()), o = smem.get(f);
-    if (!BOOK[f] && !(o && o[2] >= SLEARN_OK) && aux.legalMoves().length > 1) list.push(mv);
+    if (!BOOK[f] && !(o && conf(o[2], o[3]) >= conf(SLEARN_OK, SF.full)) && aux.legalMoves().length > 1) list.push(mv);
   }
   const id = st.searchId, L = st.learn = { id, gameId: st.gameId, total: list.length, done: 0, added: 0 };
   showLearn();
@@ -256,7 +259,17 @@ function sfLearn() {
   };
   if (list.length) step(); else SF.stop();
 }
-SF.onState = s => { if (s === 'fail') { st.busy = false; showMem(); startThinking(); } };
+function showSF() {
+  const d = SF.dl, b = $('sfBtn'), lite = 'Stockfish 19 leve';
+  $('sfv').textContent = SF.state === 'fail' ? 'motor reserva (o Stockfish não carregou)' : SF.full && SF.state === 'ready' ? 'Stockfish 19 completo ✓'
+    : d.state === 'baixando' ? `${lite} · baixando a versão completa: ${d.pct}%` : d.state === 'abrindo' ? 'abrindo o Stockfish 19 completo…'
+    : d.state === 'erro' ? `${lite} · o download parou em ${d.pct}%` : d.state === 'falhou-abrir' ? `${lite} (a versão completa não abriu neste aparelho)` : lite;
+  const t = { perguntar: 'Baixar versão completa (95 MB)', erro: 'Continuar download', 'falhou-abrir': 'Tentar de novo' }[SF.state === 'fail' ? '' : d.state];
+  b.style.display = t ? '' : 'none'; b.textContent = t || '';
+}
+$('sfBtn').onclick = () => SF.download();
+SF.onDl = showSF;
+SF.onState = s => { showSF(); if (s === 'fail') { st.busy = false; showMem(); startThinking(); } };
 
 // ---------- motor próprio (reserva): vários Web Workers dividem os lances da raiz; plano B na thread principal ----------
 // 3 workers com raiz dividida venceram 1 worker por +53 Elo em 100 partidas (teste em Node).
@@ -389,7 +402,7 @@ function showEngineLine(i, done) {
   const who = NAME[sideKey(rules.side)], nw = pool ? pool.length : 1;
   if (i.book) { $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · livro de aberturas (Stockfish)`; $('pv').textContent = i.pvSan[0]; return; }
   if (i.sf) {
-    $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · ` + (i.nMoves === 1 ? 'lance único' : i.hint ? `memória, prof ${i.depth}` : `Stockfish 19, prof ${i.depth} · ${nps}nós/s · ${SF.threads} núcleo${SF.threads > 1 ? 's' : ''}`) + (done ? '' : ' …');
+    $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · ` + (i.nMoves === 1 ? 'lance único' : i.hint ? `memória, prof ${i.depth}` : `Stockfish 19${SF.full ? ' completo' : ' leve'}, prof ${i.depth} · ${nps}nós/s · ${SF.threads} núcleo${SF.threads > 1 ? 's' : ''}`) + (done ? '' : ' …');
     $('pv').textContent = i.pvSan.join(' '); return;
   }
   $('eng').textContent = `${who}: ${i.pvSan[0]} · ${fmtScore(whiteScore(i.score))} · ` + (i.nMoves === 1 ? 'lance único' : `prof ${i.depth} · ${nps}nós/s · ${nw} worker${nw > 1 ? 's' : ''}`) + (workerMode === 'worker' ? '' : ' (thread principal)') + (done ? '' : ' …');
@@ -735,7 +748,7 @@ function boot(data) {
 const hot = window.claude?.hot;
 if (hot?.ready) hot.ready(boot); else boot(hot?.data || null);
 window.__xadrez = { st, rules, onPosition, mem, get mode() { return workerMode; }, get pool() { return pool; }, smem };
-showMem();
+showMem(); showSF();
 SF.load();
 }
 </script>

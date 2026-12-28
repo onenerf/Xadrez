@@ -1,0 +1,1 @@
+sffull vs sflite: +26 =63 -11  (57.5%)  Elo 53 [12, 95]  374s {"repetição":41,"mate":37,"material insuficiente":14,"afogamento":2,"50 lances":6}

@@ -128,3 +128,14 @@ O motor próprio foi trocado pelo Stockfish 19 lite em WebAssembly (pacote npm `
 - **Vez do adversário:** o Stockfish analisa sem parar e aproveita a tabela no lance seguinte.
 - **Memória:** guarda só análises do Stockfish (lance, nota e profundidade por posição), durante e depois da partida. A memória do motor antigo não é usada por ele.
 - **Testado (Chromium):** com e sem vários núcleos, sem internet, desfazer, memória, aprendizado depois do mate, PGN, reserva sem Stockfish e atualização a partir da versão antiga instalada. Não foi testado num celular real.
+
+## Stockfish 19 completo (28/12/2026)
+
+O app passou a usar a versão completa do Stockfish 19 (rede neural grande, 95 MB), a mais forte que existe para navegador.
+
+- **Completa × leve, 1 núcleo, 0,1 s por lance, 100 partidas:** +26 =63 −11 (57,5%), +53 [12, 95]. Ela calcula cerca de metade das posições por segundo, mas avalia muito melhor.
+- **Download:** em 10 partes, com progresso e retomada, conferido por SHA-256 e guardado no aparelho. Em dados móveis o app pergunta antes. Enquanto isso joga com a versão leve, e a troca acontece no meio da partida, sem esperar.
+- **Segurança:** se a versão completa não abrir (falta de memória), o app volta sozinho para a leve.
+- **Núcleos:** até 6 em aparelhos com 8 (antes, até 4). Tabela de 256 MB em aparelhos com 8 GB de memória ou mais.
+- **Livro e memória:** com a versão completa, o livro e as análises da versão leve aparecem na hora, mas o motor continua pensando e corrige a sugestão se achar coisa melhor.
+- **Testado (Chromium):** download interrompido e retomado, troca durante a partida, reabertura sem internet (2 s), volta para a leve, livro, memória e mate. Não foi testado num celular real.
