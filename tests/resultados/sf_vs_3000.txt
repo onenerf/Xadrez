@@ -1,0 +1,1 @@
+sflite vs sf:3000: +78 =19 -3  (87.5%)  Elo 338 [271, 433]  388s {"mate":81,"repetição":11,"50 lances":4,"material insuficiente":4}

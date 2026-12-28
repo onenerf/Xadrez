@@ -122,6 +122,7 @@ Com 40 partidas cada, o intervalo é grande (±100), mas o resultado vai na mesm
 O motor próprio foi trocado pelo Stockfish 19 lite em WebAssembly (pacote npm `stockfish` 19.0.2, sem modificações, GPL v3). O motor próprio continua no app para as regras do jogo e como reserva, se o Stockfish não carregar.
 
 - **Contra o motor anterior (e8), 1 núcleo, 0,1 s por lance, 100 partidas:** +98 =2 −0 (99,0%). Com um placar assim a diferença em Elo só tem limite inferior: mais de ~650.
+- **Contra o Stockfish 17.1 limitado em 3000, 1 núcleo, 0,1 s por lance, 100 partidas:** +78 =19 −3 (87,5%), +338 [271, 433]. Na mesma escala, o motor anterior ficava em ~2590.
 - **No navegador (servidor de teste, 3 núcleos, posição de abertura):** profundidade 27–31 em 10 s.
 - **Vários núcleos:** o `sw.js` acrescenta os cabeçalhos COOP/COEP, que o GitHub Pages não envia. Sem eles, o app usa a versão de um núcleo.
 - **Vez do adversário:** o Stockfish analisa sem parar e aproveita a tabela no lance seguinte.
