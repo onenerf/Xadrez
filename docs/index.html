@@ -250,7 +250,7 @@ function sfLearn() {
     const mv = st.moves.slice(0, k); aux.loadMoves(mv); const f = fen4(aux.fen()), o = smem.get(f);
     if (!BOOK[f] && !(o && conf(o[2], o[3]) >= conf(SLEARN_OK, SF.full)) && aux.legalMoves().length > 1) list.push(mv);
   }
-  const id = st.searchId, L = st.learn = { id, gameId: st.gameId, total: list.length, done: 0, added: 0 };
+  const id = st.searchId, L = st.learn = { id, full: SF.full, gameId: st.gameId, total: list.length, done: 0, added: 0 };
   showLearn();
   const step = () => {
     if (id !== st.searchId || L.done >= L.total) return;
@@ -269,7 +269,12 @@ function showSF() {
 }
 $('sfBtn').onclick = () => SF.download();
 SF.onDl = showSF;
-SF.onState = s => { showSF(); if (s === 'fail') { st.busy = false; showMem(); startThinking(); } };
+SF.onState = s => {
+  showSF();
+  // o aprendizado calculado antes de a versão completa abrir é refeito com o critério dela
+  if (s === 'ready' && st.started && st.over && st.learn && st.learn.full !== SF.full) { st.learn = null; sfLearn(); }
+  if (s === 'fail') { st.busy = false; showMem(); startThinking(); }
+};
 
 // ---------- motor próprio (reserva): vários Web Workers dividem os lances da raiz; plano B na thread principal ----------
 // 3 workers com raiz dividida venceram 1 worker por +53 Elo em 100 partidas (teste em Node).
